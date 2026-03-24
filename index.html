@@ -430,7 +430,6 @@
     }
 
     // ─── State ───────────────────────────────────────────────────────────────
-    let audioBlob = null;
     let audioUrl  = null;
     let isGenerating = false;
 
@@ -551,17 +550,15 @@
         body: JSON.stringify({ prompt }),
       });
 
-      if (res.status === 401) throw new Error('Invalid HF token. Check your token in the settings below.');
-      if (res.status === 429) throw new Error('Rate limit reached. Wait a moment and try again.');
       if (!res.ok) {
         let msg = `Error ${res.status}`;
         try { const j = await res.json(); msg = j.error || msg; } catch (_) {}
         throw new Error(msg);
       }
 
-      const blob = await res.blob();
-      if (!blob.size) throw new Error('Received empty audio. Try a different prompt.');
-      return blob;
+      const { url } = await res.json();
+      if (!url) throw new Error('No audio URL returned.');
+      return url;
     }
 
     generateBtn.addEventListener('click', async () => {
@@ -578,13 +575,7 @@
       loadingSub.textContent  = 'This may take 20–40 seconds on first run';
 
       try {
-        const blob = await fetchAudio(prompt);
-
-        // Clean up previous URL
-        if (audioUrl) URL.revokeObjectURL(audioUrl);
-        audioBlob = blob;
-        audioUrl  = URL.createObjectURL(blob);
-
+        audioUrl = await fetchAudio(prompt);
         audioEl.src = audioUrl;
         audioEl.load();
 

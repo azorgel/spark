@@ -80,13 +80,14 @@ class SparkHandler(SimpleHTTPRequestHandler):
                 return self._json_error(400, "Missing prompt.")
 
             print(f"  ✦  {prompt[:70]}")
-            audio = _generate(prompt)
+            audio_url = _generate(prompt)
 
+            body = json.dumps({"url": audio_url}).encode()
             self.send_response(200)
-            self.send_header("Content-Type", "audio/wav")
-            self.send_header("Content-Length", len(audio))
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", len(body))
             self.end_headers()
-            self.wfile.write(audio)
+            self.wfile.write(body)
             print("  ✓  Done.")
 
         except Exception as exc:
@@ -145,7 +146,7 @@ def _generate(prompt):
 
     # If Prefer:wait worked we already have the result
     if prediction.get("status") == "succeeded":
-        return _download_audio(prediction["output"], token)
+        return _get_audio_url(prediction["output"])
 
     # Otherwise poll until done
     poll_url = prediction["urls"]["get"]
@@ -160,21 +161,15 @@ def _generate(prompt):
 
         status = result["status"]
         if status == "succeeded":
-            return _download_audio(result["output"], token)
+            return _get_audio_url(result["output"])
         if status in ("failed", "canceled"):
             raise Exception(result.get("error") or f"Generation {status}.")
 
     raise Exception("Timed out waiting for Replicate.")
 
 
-def _download_audio(output, token):
-    url = output[0] if isinstance(output, list) else output
-    req = urllib.request.Request(
-        url,
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    with urllib.request.urlopen(req, context=_SSL, timeout=60) as r:
-        return r.read()
+def _get_audio_url(output):
+    return output[0] if isinstance(output, list) else output
 
 
 # ── Entry point ──────────────────────────────────────────────────────────────
